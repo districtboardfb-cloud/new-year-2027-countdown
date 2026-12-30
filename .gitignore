@@ -8,3 +8,6 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+
+# Local application preferences
+telemetry_consent.json
