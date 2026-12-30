@@ -1,5 +1,6 @@
 
 import tkinter as tk
+from tkinter import messagebox
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import math
@@ -123,17 +124,9 @@ class CustomDropdown:
 
     def set_color(self, color):
 
-        self.frame.config(
-            bg=color
-        )
-
-        self.value_label.config(
-            bg=color
-        )
-
-        self.arrow.config(
-            bg=color
-        )
+        self.frame.config(bg=color)
+        self.value_label.config(bg=color)
+        self.arrow.config(bg=color)
 
     def set_values(self, values):
 
@@ -267,7 +260,6 @@ class CustomDropdown:
             return
 
         widget = event.widget
-
         selection = widget.curselection()
 
         if not selection:
@@ -297,11 +289,23 @@ class CustomDropdown:
 
 class SettingsWindow:
 
-    def __init__(self, parent, current_timezone, on_timezone_change):
+    def __init__(
+        self,
+        parent,
+        current_timezone,
+        on_timezone_change,
+        get_telemetry_consent=None,
+        save_telemetry_consent=None,
+        on_telemetry_enabled=None
+    ):
 
         self.parent = parent
         self.current_timezone = current_timezone
         self.on_timezone_change = on_timezone_change
+
+        self.get_telemetry_consent = get_telemetry_consent
+        self.save_telemetry_consent = save_telemetry_consent
+        self.on_telemetry_enabled = on_telemetry_enabled
 
         self.window = None
         self.clock_after_id = None
@@ -319,7 +323,7 @@ class SettingsWindow:
 
     def create_gradient(self, width, height):
 
-        rw, rh = 600, 540
+        rw, rh = 600, 620
 
         image = Image.new("RGB", (rw, rh))
         pixels = image.load()
@@ -377,7 +381,7 @@ class SettingsWindow:
         self.window = tk.Toplevel(self.parent)
 
         self.window.title("Countdown Settings")
-        self.window.geometry("540x540")
+        self.window.geometry("540x620")
         self.window.resizable(False, False)
         self.window.configure(bg=BG)
         self.window.transient(self.parent)
@@ -396,10 +400,10 @@ class SettingsWindow:
 
         y = (
             self.parent.winfo_rooty()
-            + (self.parent.winfo_height() - 540) // 2
+            + (self.parent.winfo_height() - 620) // 2
         )
 
-        self.window.geometry(f"540x540+{x}+{y}")
+        self.window.geometry(f"540x620+{x}+{y}")
 
         # Background
 
@@ -417,7 +421,7 @@ class SettingsWindow:
             relheight=1
         )
 
-        background = self.create_gradient(540, 540)
+        background = self.create_gradient(540, 620)
 
         self.gradient_photo = ImageTk.PhotoImage(background)
 
@@ -464,10 +468,10 @@ class SettingsWindow:
         )
 
         self.canvas.create_window(
-            270, 310,
+            270, 365,
             window=self.panel,
             width=464,
-            height=300
+            height=390
         )
 
         # Country
@@ -557,6 +561,61 @@ class SettingsWindow:
             pady=(0, 12)
         )
 
+        # Telemetry preferences
+
+        tk.Label(
+            self.panel,
+            text="PRIVACY",
+            font=(FONT, 10),
+            fg=MUTED,
+            bg=PANEL
+        ).pack(
+            anchor="w",
+            padx=22,
+            pady=(5, 5)
+        )
+
+        self.telemetry_var = tk.BooleanVar(
+            value=(
+                self.get_telemetry_consent()
+                if self.get_telemetry_consent
+                else False
+            )
+        )
+
+        self.telemetry_checkbox = tk.Checkbutton(
+            self.panel,
+            text="Share anonymous usage statistics",
+            variable=self.telemetry_var,
+            command=self.toggle_telemetry,
+            font=(FONT, 11),
+            fg=WHITE,
+            bg=PANEL,
+            activeforeground=WHITE,
+            activebackground=PANEL,
+            selectcolor=CONTROL,
+            cursor="hand2",
+            relief="flat",
+            bd=0
+        )
+
+        self.telemetry_checkbox.pack(
+            anchor="w",
+            padx=18,
+            pady=(0, 2)
+        )
+
+        tk.Label(
+            self.panel,
+            text="App version, timezone and operating system only.",
+            font=(FONT, 9),
+            fg=MUTED,
+            bg=PANEL
+        ).pack(
+            anchor="w",
+            padx=22
+        )
+
         # Load current timezone
 
         self.load_current_selection()
@@ -566,7 +625,7 @@ class SettingsWindow:
         # Footer
 
         self.canvas.create_text(
-            38, 512,
+            38, 592,
             text="NEW YEAR COUNTDOWN 2027",
             anchor="sw",
             font=(FONT, 9),
@@ -709,6 +768,31 @@ class SettingsWindow:
             1000,
             self.update_local_clock
         )
+
+    # ==============================
+    # TELEMETRY PREFERENCES
+    # ==============================
+
+    def toggle_telemetry(self):
+
+        if not self.save_telemetry_consent:
+            return
+
+        consent = self.telemetry_var.get()
+
+        if not self.save_telemetry_consent(consent):
+
+            self.telemetry_var.set(not consent)
+
+            messagebox.showerror(
+                "Settings Error",
+                "Could not save your telemetry preference."
+            )
+
+            return
+
+        if consent and self.on_telemetry_enabled:
+            self.on_telemetry_enabled()
 
     # ==============================
     # CLOSE

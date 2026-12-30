@@ -1,4 +1,6 @@
 
+import json
+from tkinter import messagebox
 import tkinter as tk
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -24,7 +26,7 @@ from settings_window import SettingsWindow
 # ==============================
 
 APP_VERSION = "1.0.0"
-TELEMETRY_URL = ""
+TELEMETRY_URL = "https://new-year-2027-countdown-dg38.onrender.com/telemetry/launch"
 
 TIMEZONE_NAME = get_default_timezone()
 TIMEZONE = ZoneInfo(TIMEZONE_NAME)
@@ -60,7 +62,12 @@ root.configure(bg=BACKGROUND)
 root.attributes("-fullscreen", True)
 root.config(cursor="arrow")
 
-root.bind("<Escape>", lambda event: root.destroy())
+
+def close_app(event=None):
+    root.destroy()
+
+
+root.bind_all("<Escape>", close_app)
 
 
 # ==============================
@@ -271,9 +278,6 @@ def draw_gradient(event=None):
 
     progress_width = min(600, width * 0.65)
 
-    # All elements are drawn directly on the canvas.
-    # No opaque frame behind the countdown.
-
     canvas.coords(
         title_item,
         center_x,
@@ -327,7 +331,6 @@ def draw_gradient(event=None):
         center_y + 290
     )
 
-    # Keep the background behind every other canvas element.
     canvas.tag_lower(gradient_item)
 
 
@@ -517,13 +520,117 @@ def change_timezone(timezone_name):
 
 
 # ==============================
+# ANONYMOUS TELEMETRY
+# ==============================
+
+CONSENT_FILE = os.path.join(
+    BASE_DIR,
+    "telemetry_consent.json"
+)
+
+
+def get_telemetry_consent():
+    try:
+        with open(CONSENT_FILE, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        return data.get("consent") is True
+
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return False
+
+
+def save_telemetry_consent(consent):
+    try:
+        with open(CONSENT_FILE, "w", encoding="utf-8") as file:
+            json.dump(
+                {"consent": consent},
+                file,
+                indent=4
+            )
+
+        return True
+
+    except OSError:
+        return False
+
+
+def send_launch_telemetry():
+    if not TELEMETRY_URL:
+        return
+
+    event = {
+        "app_version": APP_VERSION,
+        "timezone": TIMEZONE_NAME,
+        "operating_system": platform.system()
+    }
+
+    try:
+        requests.post(
+            TELEMETRY_URL,
+            json=event,
+            timeout=8
+        )
+
+    except requests.RequestException:
+        pass
+
+
+def start_telemetry():
+    if not get_telemetry_consent():
+        return
+
+    threading.Thread(
+        target=send_launch_telemetry,
+        daemon=True
+    ).start()
+
+
+def ask_telemetry_consent():
+
+    try:
+        with open(CONSENT_FILE, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        if data.get("consent") is True:
+            start_telemetry()
+            return
+
+        if data.get("consent") is False:
+            return
+
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+
+    consent = messagebox.askyesno(
+        "Anonymous Usage Statistics",
+        "Help improve New Year Countdown?\n\n"
+        "If you choose Yes, the app will send:\n\n"
+        "• App version\n"
+        "• Selected timezone\n"
+        "• Operating system\n\n"
+        "No personal name or account information is collected.\n\n"
+        "You can choose No and still use the entire app."
+    )
+
+    if save_telemetry_consent(consent) and consent:
+        start_telemetry()
+
+
+# ==============================
 # SETTINGS
 # ==============================
 
 settings = SettingsWindow(
     root,
     TIMEZONE_NAME,
-    change_timezone
+    change_timezone,
+
+    get_telemetry_consent=lambda: get_telemetry_consent(),
+
+    save_telemetry_consent=lambda consent: save_telemetry_consent(consent),
+
+    on_telemetry_enabled=lambda: start_telemetry()
 )
 
 
@@ -532,6 +639,7 @@ def open_settings():
 
 
 # Floating settings button
+
 SETTINGS_SIZE = 48
 
 settings_button = tk.Canvas(
@@ -550,7 +658,6 @@ settings_button.place(
     anchor="ne"
 )
 
-# Button background
 settings_bg = settings_button.create_oval(
     3, 3, 45, 45,
     fill="#171D30",
@@ -558,7 +665,6 @@ settings_bg = settings_button.create_oval(
     width=1
 )
 
-# Gear icon
 settings_icon = settings_button.create_text(
     24, 23,
     text="⚙",
@@ -609,13 +715,16 @@ def rotate_settings():
         )
 
         root.after(15, rotate_settings)
+
     else:
         settings_button.itemconfig(
             settings_icon,
             angle=0
         )
+
         settings_rotation = 0
         settings_animating = False
+
         open_settings()
 
 
@@ -637,44 +746,13 @@ root.bind("<KeyPress-S>", lambda event: open_settings())
 
 
 # ==============================
-# ANONYMOUS TELEMETRY
-# ==============================
-
-def send_launch_telemetry():
-    if not TELEMETRY_URL:
-        return
-
-    event = {
-        "app_version": APP_VERSION,
-        "timezone": TIMEZONE_NAME,
-        "operating_system": platform.system()
-    }
-
-    try:
-        requests.post(
-            TELEMETRY_URL,
-            json=event,
-            timeout=8
-        )
-    except requests.RequestException:
-        pass
-
-
-def start_telemetry():
-    threading.Thread(
-        target=send_launch_telemetry,
-        daemon=True
-    ).start()
-
-
-# ==============================
 # START APPLICATION
 # ==============================
 
 update_timezone_label()
 update_countdown()
 
-start_telemetry()
+ask_telemetry_consent()
 
 root.mainloop()
 
